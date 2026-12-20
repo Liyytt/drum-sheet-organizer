@@ -1,0 +1,17 @@
+# Runtime data
+data/
+downloads/
+vendor/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.spec
+build/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
