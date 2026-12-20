@@ -21,7 +21,7 @@ Paste a Bilibili video link or choose a local video. The app captures the origin
 
 ### Run the executable (Windows 64-bit, recommended)
 
-1. Put `DrumSheetOrganizer.exe` in a writable folder (for example Desktop or Documents).
+1. Download [`DrumSheetOrganizer.exe`](https://github.com/Liyytt/drum-sheet-organizer/releases/download/v1.0.0/DrumSheetOrganizer.exe) (about 62 MB) and put it in a writable folder (for example Desktop or Documents).
 2. Double-click `DrumSheetOrganizer.exe`.
 3. A console window opens and your browser opens `http://127.0.0.1:18765/`.
 4. Paste a Bilibili link / BV ID, or click **Choose local video** (or drag a video onto the card).
@@ -40,7 +40,7 @@ If Windows SmartScreen appears on first launch, click **More info → Run anyway
 
 ```
 .
-├── DrumSheetOrganizer.exe      # Standalone Windows x64 executable (Python, yt-dlp and ffmpeg bundled)
+├── DrumSheetOrganizer.exe      # Standalone Windows x64 executable (download from Releases)
 ├── drum-sheet-organizer.html   # Web page: interface, frame capture, stitching and PDF creation
 ├── server.py                   # Local backend on 127.0.0.1:18765: serves the page and downloads videos
 ├── start.bat                   # One-click launcher for running from source
