@@ -1,0 +1,1681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Turn Bilibili or local drum-sheet videos into a printable A4 PDF automatically: crop, stitch and paginate, all processed locally.">
+<title>Drum Sheet Organizer</title>
+<style>
+:root{
+  --bg:#efeae0;
+  --panel:#fbf9f4;
+  --ink:#1f1a15;
+  --ink-2:#4c4338;
+  --muted:#7b7164;
+  --faint:#a29787;
+  --line:#e2dbcf;
+  --line-strong:#cfc6b7;
+  --accent:#d24e27;
+  --accent-strong:#b23c1a;
+  --accent-tint:#fbeee7;
+  --green:#2c8361;
+  --green-soft:#e6f2ec;
+  --red:#b3361f;
+  --red-soft:#fbe9e3;
+  --amber-soft:#f8efdc;
+  --amber-ink:#8a6416;
+  --sans:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC","Helvetica Neue",Arial,sans-serif;
+  --serif:"Noto Serif SC","Songti SC","STSong","SimSun","Source Han Serif SC",Georgia,serif;
+  --mono:"Cascadia Code","JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{min-height:100%}
+body{
+  margin:0;
+  font-family:var(--sans);
+  font-size:14px;
+  line-height:1.55;
+  color:var(--ink);
+  background:
+    radial-gradient(1100px 520px at 50% -160px, #faf6ee 0%, rgba(250,246,238,0) 70%),
+    var(--bg);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button,input{font:inherit; color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+::selection{background:#f4c7b4; color:var(--ink)}
+
+.page{max-width:660px; margin:0 auto; padding:44px 20px 56px}
+.hero{display:flex; flex-direction:column; align-items:center; text-align:center; margin-bottom:26px}
+.mark{
+  width:52px; height:52px; border-radius:16px; display:grid; place-items:center;
+  background:linear-gradient(160deg,#e9603a 0%,#c84320 100%);
+  box-shadow:0 10px 22px -10px rgba(178,60,26,.55), inset 0 1px 0 rgba(255,255,255,.28);
+  margin-bottom:14px;
+}
+.mark svg{width:28px; height:28px; stroke:#fff7f0; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
+h1{
+  margin:0;
+  font-family:var(--serif);
+  font-size:32px;
+  font-weight:700;
+  letter-spacing:.03em;
+  color:var(--ink);
+}
+.sub{margin:8px 0 0; font-size:13.5px; color:var(--muted); letter-spacing:.01em}
+
+.card{
+  position:relative;
+  background:var(--panel);
+  border:1px solid rgba(80,64,42,.10);
+  border-radius:22px;
+  padding:26px 26px 24px;
+  box-shadow:0 1px 2px rgba(45,34,18,.04), 0 18px 40px -22px rgba(45,34,18,.22);
+  transition:border-color .16s ease, box-shadow .16s ease;
+}
+.card.is-drag{border-color:var(--accent); box-shadow:0 0 0 3px rgba(210,78,39,.14), 0 18px 40px -22px rgba(45,34,18,.22)}
+.drag-hint{
+  position:absolute; inset:8px; z-index:5; border-radius:16px;
+  display:none; place-items:center;
+  background:rgba(251,249,244,.9); border:2px dashed var(--accent);
+  font-weight:800; font-size:15px; color:var(--accent-strong); letter-spacing:.04em;
+  pointer-events:none;
+}
+.card.is-drag .drag-hint{display:grid}
+
+.field-label{display:block; font-size:12.5px; font-weight:700; letter-spacing:.06em; color:var(--ink-2); margin-bottom:7px}
+.text-input{
+  width:100%; height:46px; padding:0 14px;
+  border:1px solid var(--line-strong); border-radius:12px;
+  background:#fff; color:var(--ink);
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+.text-input::placeholder{color:var(--faint)}
+.text-input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(210,78,39,.13); outline:none}
+.text-input:disabled{background:#f4f0e8; color:var(--muted)}
+
+.divider{display:flex; align-items:center; gap:12px; margin:16px 0 14px; color:var(--faint); font-size:12px; letter-spacing:.08em}
+.divider::before,.divider::after{content:""; flex:1; height:1px; background:var(--line)}
+
+.file-row{display:flex; align-items:center; gap:10px; min-height:46px}
+.file-name{flex:1; min-width:0; font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.file-name.is-set{color:var(--ink); font-weight:600}
+.link-like{
+  flex:none; height:30px; padding:0 10px; border-radius:8px;
+  border:1px solid transparent; background:transparent; color:var(--muted);
+  font-size:12px; font-weight:600;
+}
+.link-like:hover{background:#f1ebe0; color:var(--ink)}
+
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  border:1px solid transparent; border-radius:12px;
+  font-weight:700; letter-spacing:.02em; white-space:nowrap;
+  transition:background .16s ease, border-color .16s ease, color .16s ease, transform .14s ease, box-shadow .16s ease, opacity .16s ease;
+  user-select:none;
+}
+.btn svg{width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.btn-ghost{
+  height:44px; padding:0 16px; font-size:13px;
+  background:#fffdf9; border-color:var(--line-strong); color:var(--ink);
+}
+.btn-ghost:hover:not(:disabled){border-color:#a99d8c; background:#fff}
+.btn-primary{
+  width:100%; height:50px; font-size:15px;
+  background:linear-gradient(180deg,#dd5a32 0%,#cc4a23 100%); color:#fffaf5;
+  box-shadow:0 1px 0 rgba(255,255,255,.24) inset, 0 12px 24px -12px rgba(178,60,26,.65);
+}
+.btn-primary:hover:not(:disabled){background:linear-gradient(180deg,#d24e27 0%,#b23c1a 100%); transform:translateY(-1px)}
+.btn-primary:active:not(:disabled){transform:translateY(0)}
+.btn-primary.is-busy{opacity:.86; transform:none}
+.btn:disabled{opacity:.5; transform:none; box-shadow:none}
+.btn .spinner{
+  width:15px; height:15px; border-radius:50%;
+  border:2px solid rgba(255,250,245,.35); border-top-color:#fffaf5;
+  animation:spin .8s linear infinite; display:none;
+}
+.btn.is-busy .spinner{display:inline-block}
+.btn.is-busy .btn-icon{display:none}
+.btn-download{
+  width:100%; height:52px; font-size:15.5px; margin-top:14px;
+  background:linear-gradient(180deg,#2f8f6a 0%,#267657 100%); color:#f6fdf9;
+  box-shadow:0 1px 0 rgba(255,255,255,.22) inset, 0 12px 24px -12px rgba(38,118,87,.6);
+}
+.btn-download:hover:not(:disabled){background:linear-gradient(180deg,#2a8160 0%,#1f674b 100%); transform:translateY(-1px)}
+.btn-download:disabled{opacity:.6}
+
+.run-row{margin-top:18px}
+
+/* Status panel: stays visible until the next action */
+.status{
+  margin-top:16px; padding:14px 16px;
+  border:1px solid var(--line); border-radius:14px;
+  background:#fff;
+  display:flex; flex-direction:column; gap:10px;
+}
+.status-row{display:flex; align-items:flex-start; gap:12px}
+.status-dot{
+  flex:none; width:24px; height:24px; margin-top:1px; border-radius:50%;
+  display:grid; place-items:center;
+  font-size:13px; font-weight:800; line-height:1;
+  background:#eee8dc; color:var(--muted);
+}
+.status-text{flex:1; min-width:0}
+.status-title{font-size:14px; font-weight:800; letter-spacing:.01em; color:var(--ink)}
+.status-detail{margin-top:2px; font-size:12.5px; color:var(--muted); word-break:break-word}
+.status-detail b{color:var(--ink-2); font-weight:700}
+
+.status.is-busy{border-color:#e9d4c4; background:#fffaf6}
+.status.is-busy .status-dot{
+  background:transparent; border:2.5px solid #f0c9b3; border-top-color:var(--accent);
+  animation:spin .8s linear infinite;
+}
+.status.is-success{border-color:#bfe0cf; background:var(--green-soft)}
+.status.is-success .status-dot{background:var(--green); color:#fff}
+.status.is-success .status-title{color:#1e654a}
+.status.is-success .status-detail{color:#3c6b58}
+.status.is-error{border-color:#efc4b7; background:var(--red-soft)}
+.status.is-error .status-dot{background:var(--red); color:#fff}
+.status.is-error .status-title{color:#8f2a16}
+.status.is-error .status-detail{color:#8a4637}
+.status.is-hint{border-color:#eadfc8; background:var(--amber-soft)}
+.status.is-hint .status-dot{background:#d9b25a; color:#fff}
+.status.is-hint .status-title{color:var(--amber-ink)}
+
+.progress{height:8px; border-radius:99px; background:rgba(120,98,70,.14); overflow:hidden}
+.progress-fill{
+  height:100%; width:0%; border-radius:99px;
+  background:linear-gradient(90deg,#e0572f,#ef8a4c);
+  transition:width .25s ease;
+}
+.status-foot{display:flex; align-items:center; justify-content:space-between; gap:10px; padding-left:36px; min-height:24px}
+.status-meta{font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums}
+.cancel-btn{
+  flex:none; height:24px; padding:0 8px; border-radius:6px;
+  border:1px solid transparent; background:transparent;
+  color:var(--muted); font-size:12px; font-weight:600;
+}
+.cancel-btn:hover{background:#f1ebe0; color:var(--ink)}
+.status.is-success .progress-fill{background:var(--green)}
+.status.is-error .progress-fill{background:var(--red)}
+
+.foot{margin-top:22px; text-align:center; font-size:11.5px; color:var(--faint); letter-spacing:.04em}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important; transition-duration:.01ms !important}
+}
+@media (max-width:520px){
+  .page{padding:28px 14px 40px}
+  h1{font-size:27px}
+  .card{padding:20px 16px 18px; border-radius:18px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 13h16M7 13v6M17 13v6M8.5 9.5 12 5l3.5 4.5"/><circle cx="12" cy="5" r=".6" fill="#fff7f0" stroke="none"/></svg>
+    </div>
+    <h1>Drum Sheet Organizer</h1>
+    <p class="sub">Paste a Bilibili link or upload a local video to auto-crop, stitch and export a paginated A4 PDF</p>
+  </header>
+
+  <main class="card" id="card">
+    <div class="drag-hint" aria-hidden="true">Drop to import video</div>
+    <label class="field-label" for="linkInput">Bilibili video link / BV ID</label>
+    <input class="text-input" id="linkInput" type="text" inputmode="url" autocomplete="off" spellcheck="false" autofocus
+           placeholder="Paste a Bilibili link, short link or share text (with BV ID), e.g. https://www.bilibili.com/video/BV...">
+
+    <div class="divider">or</div>
+
+    <div class="file-row">
+      <button class="btn btn-ghost" id="pickBtn" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+        Choose local video
+      </button>
+      <span class="file-name" id="fileName">No file selected (or drag a video here)</span>
+      <button class="link-like" id="clearFileBtn" type="button" hidden>Remove</button>
+    </div>
+    <input id="fileInput" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden>
+
+    <div class="run-row">
+      <button class="btn btn-primary" id="runBtn" type="button">
+        <svg class="btn-icon" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/></svg>
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="runBtnText">Generate PDF</span>
+      </button>
+    </div>
+
+    <section class="status" id="status" role="status" aria-live="polite" hidden>
+      <div class="status-row">
+        <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+        <div class="status-text">
+          <div class="status-title" id="statusTitle"></div>
+          <div class="status-detail" id="statusDetail"></div>
+        </div>
+      </div>
+      <div class="progress" id="progress" hidden><div class="progress-fill" id="progressFill"></div></div>
+      <div class="status-foot" id="statusFoot" hidden>
+        <span class="status-meta" id="statusMeta"></span>
+        <button class="cancel-btn" id="cancelBtn" type="button" hidden>Cancel</button>
+      </div>
+    </section>
+
+    <button class="btn btn-download" id="downloadBtn" type="button" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 19.5h16"/></svg>
+      <span id="downloadBtnText">Download PDF</span>
+    </button>
+  </main>
+
+  <footer class="foot">Only process content you have the right to use · Videos and PDFs stay on this device and are never uploaded</footer>
+</div>
+
+<video id="video" playsinline muted preload="auto" aria-hidden="true"
+       style="position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
+
+<script>
+(function(){
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const afterPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+  /* ============================================================
+     Constants
+     ============================================================ */
+  const CFG = {
+    // Fixed layout: A4 portrait, continuous stitching, fill each page
+    pageW: 210, pageH: 297, margin: 12, gap: 8, footerReserve: 4, footerFontPt: 8, footerTitlePt: 7.5,
+    dpi: 240, ptPerMm: 72 / 25.4,
+    // Auto frame capture (dedup)
+    autoMaxFrames: 16, anW: 320, inkLevel: 125,
+    changeMean: 2.5, changeInk: 0.18, sampleTarget: 120,
+    // Scroll alignment / overlap removal
+    seamW: 384, minNcc: 0.88, minMargin: 0.04, maxShift: 0.90, gapInk: 1, softNcc: 0.85, softMargin: 0.08,
+    dedupeShift: 0.02, minOverlap: 0.05, minPart: 0.12,
+    // Content edge trimming
+    trimEdge: 16, trimMinArea: 0.15, trimSkip: 0.985
+  };
+
+  const API = location.protocol === 'file:' ? 'http://127.0.0.1:18765' : '';
+
+  /* ============================================================
+     DOM & state
+     ============================================================ */
+  const els = {
+    card: $('card'), linkInput: $('linkInput'), pickBtn: $('pickBtn'), fileName: $('fileName'),
+    clearFileBtn: $('clearFileBtn'), fileInput: $('fileInput'), runBtn: $('runBtn'), runBtnText: $('runBtnText'),
+    status: $('status'), statusDot: $('statusDot'), statusTitle: $('statusTitle'), statusDetail: $('statusDetail'),
+    progress: $('progress'), progressFill: $('progressFill'), downloadBtn: $('downloadBtn'), downloadBtnText: $('downloadBtnText'),
+    statusFoot: $('statusFoot'), statusMeta: $('statusMeta'), cancelBtn: $('cancelBtn'),
+    video: $('video')
+  };
+
+  let busy = false;
+  let fileChoice = null;
+  let lastPdf = null;
+  let runToken = 0;
+  let activeJobId = null;     // Active Bilibili download/conversion job id (for cancel and retry)
+  let runStart = 0;           // Run start time in ms, for elapsed/total timing
+  let elapsedTimer = null;
+
+  let videoReady = false;
+  let duration = 0;
+  let vw = 0, vh = 0;
+  let objectVideoUrl = null;   // Object URL created for a local file
+  let tempFrameUrls = [];      // Object URLs for frames captured in this run
+  let imageCache = new Map();
+
+  /* ============================================================
+     UI helpers
+     ============================================================ */
+  const DOT_TEXT = { success: '✓', error: '✕', hint: '!' };
+
+  function fmtDuration(sec){
+    const s = Math.max(0, Math.round(sec));
+    if (s < 60) return s + ' s';
+    return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
+  }
+
+  function setStatus(kind, title, detail, pct){
+    els.status.hidden = false;
+    els.status.className = 'status is-' + kind;
+    els.statusDot.textContent = DOT_TEXT[kind] || '';
+    els.statusTitle.textContent = title || '';
+    els.statusDetail.innerHTML = detail || '';
+    if (kind === 'busy') {
+      els.progress.hidden = false;
+      els.progressFill.style.width = clamp(pct || 0, 0, 100).toFixed(1) + '%';
+    } else if (kind === 'success') {
+      els.progress.hidden = false;
+      els.progressFill.style.width = '100%';
+    } else {
+      els.progress.hidden = true;
+    }
+    const showFoot = kind === 'busy' || kind === 'success';
+    els.statusFoot.hidden = !showFoot;
+    els.cancelBtn.hidden = kind !== 'busy';
+    if (kind === 'busy') {
+      els.statusMeta.textContent = 'Elapsed ' + fmtDuration((Date.now() - (runStart || Date.now())) / 1000);
+    } else if (kind === 'success') {
+      els.statusMeta.textContent = runStart ? 'Took ' + fmtDuration((Date.now() - runStart) / 1000) : '';
+    } else {
+      els.statusMeta.textContent = '';
+    }
+  }
+
+  function startElapsedTick(){
+    stopElapsedTick();
+    elapsedTimer = setInterval(() => {
+      if (!busy || !runStart) return;
+      els.statusMeta.textContent = 'Elapsed ' + fmtDuration((Date.now() - runStart) / 1000);
+    }, 500);
+  }
+
+  function stopElapsedTick(){
+    if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; }
+  }
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  function syncUI(){
+    const locked = busy;
+    els.linkInput.disabled = locked;
+    els.pickBtn.disabled = locked;
+    els.clearFileBtn.disabled = locked;
+    els.fileInput.disabled = locked;
+    els.runBtn.disabled = locked;
+    els.runBtn.classList.toggle('is-busy', locked);
+    els.downloadBtn.disabled = locked;
+    els.card.classList.toggle('is-busy', locked);
+    els.card.setAttribute('aria-busy', locked ? 'true' : 'false');
+  }
+
+  function resetResultUI(){
+    lastPdf = null;
+    els.downloadBtn.hidden = true;
+    els.runBtnText.textContent = 'Generate PDF';
+  }
+
+  function fmtBytes(n){
+    if (!n || n <= 0) return '';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function fmtClock(seconds, decimals){
+    const t = Number.isFinite(Number(seconds)) ? Math.max(0, Number(seconds)) : 0;
+    const scale = Math.pow(10, decimals || 0);
+    const ticks = Math.round(t * scale);
+    const whole = Math.floor(ticks / scale);
+    const frac = ticks % scale;
+    const m = Math.floor(whole / 60), s = whole % 60;
+    let out = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    if (decimals > 0) out += '.' + String(frac).padStart(decimals, '0');
+    return out;
+  }
+
+  /* ============================================================
+     Source selection
+     ============================================================ */
+  function showFileChip(){
+    if (fileChoice) {
+      els.fileName.textContent = fileChoice.name + ' · ' + fmtBytes(fileChoice.size);
+      els.fileName.classList.add('is-set');
+      els.clearFileBtn.hidden = false;
+    } else {
+      els.fileName.textContent = 'No file selected (or drag a video here)';
+      els.fileName.classList.remove('is-set');
+      els.clearFileBtn.hidden = true;
+    }
+  }
+
+  function chooseFile(file){
+    if (!file || busy) return;
+    fileChoice = file;
+    els.linkInput.value = '';
+    els.fileInput.value = '';
+    showFileChip();
+    resetResultUI();
+    setStatus('hint', 'Local video selected', '<b>' + esc(file.name) + '</b> · ' + esc(fmtBytes(file.size)) + '. Click "Generate PDF" to start.');
+  }
+
+  function clearFile(){
+    if (busy) return;
+    fileChoice = null;
+    showFileChip();
+    resetResultUI();
+    els.status.hidden = true;
+  }
+
+  els.pickBtn.addEventListener('click', () => { if (!busy) els.fileInput.click(); });
+  els.fileInput.addEventListener('change', () => {
+    const f = els.fileInput.files && els.fileInput.files[0];
+    if (f) chooseFile(f);
+  });
+  els.clearFileBtn.addEventListener('click', clearFile);
+  els.linkInput.addEventListener('input', () => {
+    if (els.linkInput.value.trim() && fileChoice) {
+      fileChoice = null;
+      showFileChip();
+      resetResultUI();
+      els.status.hidden = true;
+    }
+  });
+  els.linkInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); generate(); }
+  });
+
+  // Drag and drop a video onto the card
+  ['dragenter', 'dragover'].forEach((evt) => {
+    els.card.addEventListener(evt, (e) => {
+      if (busy) return;
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+      e.preventDefault();
+      els.card.classList.add('is-drag');
+    });
+  });
+  els.card.addEventListener('dragleave', (e) => {
+    if (e.target === els.card || !els.card.contains(e.relatedTarget)) els.card.classList.remove('is-drag');
+  });
+  els.card.addEventListener('drop', (e) => {
+    els.card.classList.remove('is-drag');
+    if (busy) return;
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    const okExt = /\.(mp4|m4v|webm|mov)$/i.test(f.name) || /^video\//.test(f.type || '');
+    if (!okExt) {
+      setStatus('error', 'Unsupported file', 'Please choose an MP4 / WebM / MOV video file (current file: <b>' + esc(f.name) + '</b>).');
+      return;
+    }
+    chooseFile(f);
+  });
+
+  /* ============================================================
+     Backend API (Bilibili link conversion)
+     ============================================================ */
+  async function api(path, opts){
+    let res;
+    try {
+      res = await fetch(API + path, Object.assign({ cache: 'no-store' }, opts || {}));
+    } catch (e) {
+      throw new Error('Cannot reach the local conversion service (open this page via start.bat)');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(data.error || ('Request failed (' + res.status + ')'));
+    return data;
+  }
+
+  function cancelError(){
+    const e = new Error('Generation cancelled');
+    e.cancelled = true;
+    return e;
+  }
+
+  async function pollJob(jid, onJob, token){
+    const deadline = Date.now() + 10 * 60 * 1000;
+    for (;;) {
+      if (token !== undefined && token !== runToken) throw cancelError();
+      if (Date.now() > deadline) throw new Error('Video conversion timed out. Please try again later.');
+      const { job } = await api('/api/progress?id=' + encodeURIComponent(jid));
+      if (token !== undefined && token !== runToken) throw cancelError();
+      if (typeof onJob === 'function') onJob(job);
+      if (job.state === 'done' && job.result) return job.result;
+      if (job.state === 'error') throw new Error(job.message || 'Video conversion failed');
+      if (job.state === 'cancelled') throw new Error('Video conversion cancelled');
+      await sleep(450);
+    }
+  }
+
+  /* ============================================================
+     Video element helpers
+     ============================================================ */
+  function releaseVideo(){
+    const v = els.video;
+    try { v.pause(); } catch (e) {}
+    videoReady = false;
+    duration = 0; vw = 0; vh = 0;
+    v.removeAttribute('src');
+    try { v.load(); } catch (e) {}
+    if (objectVideoUrl) { URL.revokeObjectURL(objectVideoUrl); objectVideoUrl = null; }
+  }
+
+  function loadVideo(src, isObject, file){
+    return new Promise((resolve, reject) => {
+      const v = els.video;
+      releaseVideo();
+      if (isObject) objectVideoUrl = src;
+      if (/^https?:/i.test(src) && location.protocol === 'file:') v.setAttribute('crossorigin', 'anonymous');
+      else v.removeAttribute('crossorigin');
+
+      let finished = false;
+      let timer = null;
+      const cleanup = () => {
+        clearTimeout(timer);
+        v.removeEventListener('loadeddata', onReady);
+        v.removeEventListener('durationchange', onDurChange);
+        v.removeEventListener('error', onError);
+      };
+      const fail = (msg) => {
+        if (finished) return;
+        finished = true; cleanup(); reject(new Error(msg));
+      };
+      const done = () => {
+        if (finished) return;
+        const d = v.duration;
+        if (!(Number.isFinite(d) && d > 0 && v.videoWidth > 0 && v.videoHeight > 0)) return;
+        finished = true; cleanup();
+        duration = d; vw = v.videoWidth; vh = v.videoHeight;
+        videoReady = true;
+        try { v.currentTime = 0; } catch (e) {}
+        resolve({ duration: d, w: vw, h: vh });
+      };
+      const onReady = () => {
+        if (!Number.isFinite(v.duration) || !(v.duration > 0)) {
+          // Some WebM files report Infinity duration: seek far ahead first to make the browser resolve the real duration
+          try { v.currentTime = 1e7; } catch (e) {}
+          return;
+        }
+        done();
+      };
+      const onDurChange = () => {
+        if (!finished && Number.isFinite(v.duration) && v.duration > 0) {
+          try { v.currentTime = 0; } catch (e) {}
+          if (v.readyState >= 2) done();
+        }
+      };
+      const onError = () => fail('Cannot play this video (requires H.264 MP4 or WebM; the file may be corrupted)');
+
+      timer = setTimeout(() => fail('Timed out reading the video (the file may be corrupted or the browser does not support this format)'), 40000);
+      v.addEventListener('loadeddata', onReady);
+      v.addEventListener('durationchange', onDurChange);
+      v.addEventListener('error', onError);
+      v.src = src;
+      v.load();
+    });
+  }
+
+  function seekExact(t){
+    return new Promise((resolve, reject) => {
+      const v = els.video;
+      const target = clamp(t, 0, Math.max(0, duration - 0.02));
+      if (!v.paused) v.pause();
+      if (Math.abs((v.currentTime || 0) - target) < 0.0006 && v.readyState >= 2) { resolve(); return; }
+      let finished = false;
+      let timer = null;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        v.removeEventListener('seeked', onSeeked);
+        // After seeked the current frame is already drawable (verified pixel-identical to waiting for VideoFrameCallback);
+        // Yield one more frame to the compositor so some browsers do not return a stale frame in the same seeked task.
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+        else setTimeout(resolve, 0);
+      };
+      const onSeeked = () => {
+        if (Math.abs((v.currentTime || 0) - target) > 0.1) return;
+        done();
+      };
+      timer = setTimeout(() => {
+        if (finished) return;
+        finished = true;
+        v.removeEventListener('seeked', onSeeked);
+        if (v.readyState >= 2) resolve();
+        else reject(new Error('Failed to read video frame. Please try again.'));
+      }, 3500);
+      v.addEventListener('seeked', onSeeked);
+      try { v.currentTime = target; } catch (e) { done(); }
+    });
+  }
+
+  /* ============================================================
+     Content trim (remove outer black bars / solid margins only; never touches sheet content)
+     ============================================================ */
+  function detectContentCrop(srcCanvas){
+    const W = srcCanvas.width, H = srcCanvas.height;
+    if (!W || !H) return null;
+    const aw = Math.min(320, W);
+    const ah = Math.max(1, Math.round(H * aw / W));
+    const c = document.createElement('canvas');
+    c.width = aw; c.height = ah;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(srcCanvas, 0, 0, aw, ah);
+    let data;
+    try { data = g.getImageData(0, 0, aw, ah).data; } catch (e) { return null; }
+
+    const N = aw * ah;
+    const lum = new Uint8Array(N);
+    for (let i = 0, j = 0; i < N; i++, j += 4) lum[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+    const blur = new Uint8Array(N);
+    for (let y = 0; y < ah; y++) {
+      for (let x = 0; x < aw; x++) {
+        let s = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= ah) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= aw) continue;
+            s += lum[yy * aw + xx];
+            n++;
+          }
+        }
+        blur[y * aw + x] = Math.round(s / n);
+      }
+    }
+    const rowHit = new Uint32Array(ah);
+    const colHit = new Uint32Array(aw);
+    for (let y = 0; y < ah; y++) {
+      const base = y * aw;
+      for (let x = 0; x < aw; x++) {
+        if (Math.abs(lum[base + x] - blur[base + x]) > CFG.trimEdge) { rowHit[y]++; colHit[x]++; }
+      }
+    }
+    const rowMin = Math.max(2, Math.round(aw * 0.004));
+    const colMin = Math.max(2, Math.round(ah * 0.004));
+    let top = 0;
+    while (top < ah && rowHit[top] < rowMin) top++;
+    let bottom = ah - 1;
+    while (bottom >= 0 && rowHit[bottom] < rowMin) bottom--;
+    let left = 0;
+    while (left < aw && colHit[left] < colMin) left++;
+    let right = aw - 1;
+    while (right >= 0 && colHit[right] < colMin) right--;
+    if (bottom <= top || right <= left) return null;
+
+    const bw = right - left + 1, bh = bottom - top + 1;
+    const pad = Math.max(1, Math.round(Math.max(bw, bh) * 0.006));
+    const x0 = Math.max(0, left - pad), y0 = Math.max(0, top - pad);
+    const x1 = Math.min(aw, right + 1 + pad), y1 = Math.min(ah, bottom + 1 + pad);
+    const frac = ((x1 - x0) * (y1 - y0)) / N;
+    if (frac < CFG.trimMinArea || frac > CFG.trimSkip) return null;
+
+    const kx = W / aw, ky = H / ah;
+    const cx = Math.max(0, Math.floor(x0 * kx));
+    const cy = Math.max(0, Math.floor(y0 * ky));
+    const cw = Math.min(W - cx, Math.ceil((x1 - x0) * kx));
+    const ch = Math.min(H - cy, Math.ceil((y1 - y0) * ky));
+    if (cw < W * 0.3 || ch < H * 0.3) return null;
+    return { x: cx, y: cy, w: cw, h: ch };
+  }
+
+  /* ============================================================
+     Auto frame capture: sample -> frame signature -> segment dedup -> pick sharpest frame
+     ============================================================ */
+  function buildFrameSig(data, W, H){
+    const n = W * H;
+    const lum = new Uint8Array(n);
+    for (let p = 0, q = 0; p < n; p++, q += 4) lum[p] = (data[q] * 77 + data[q + 1] * 150 + data[q + 2] * 29) >> 8;
+    const blur = new Uint8Array(n);
+    for (let y = 0; y < H; y++) {
+      const r0 = (y > 0 ? y - 1 : 0) * W;
+      const r1 = y * W;
+      const r2 = (y < H - 1 ? y + 1 : H - 1) * W;
+      for (let x = 0; x < W; x++) {
+        const x0 = x > 0 ? x - 1 : 0;
+        const x2 = x < W - 1 ? x + 1 : W - 1;
+        blur[r1 + x] = ((lum[r0 + x0] + lum[r0 + x] + lum[r0 + x2] +
+                         lum[r1 + x0] + lum[r1 + x] + lum[r1 + x2] +
+                         lum[r2 + x0] + lum[r2 + x] + lum[r2 + x2]) / 9 + 0.5) | 0;
+      }
+    }
+    let sharp = 0;
+    for (let y = 1; y < H - 1; y++) {
+      const row = y * W;
+      for (let x = 1; x < W - 1; x++) {
+        const k = row + x;
+        sharp += Math.abs(4 * blur[k] - blur[k - 1] - blur[k + 1] - blur[k - W] - blur[k + W]);
+      }
+    }
+    return { lum, blur, sharp: sharp / ((W - 2) * (H - 2)) };
+  }
+
+  function frameDelta(a, b){
+    const la = a.lum, lb = b.lum, ba = a.blur, bb = b.blur;
+    const n = la.length;
+    let sum = 0, ink = 0;
+    for (let i = 0; i < n; i++) {
+      const d = la[i] - lb[i];
+      sum += d < 0 ? -d : d;
+      if ((ba[i] < CFG.inkLevel) !== (bb[i] < CFG.inkLevel)) ink++;
+    }
+    return { mean: sum / n, ink: ink / n * 100 };
+  }
+
+  function framesDiffer(a, b){
+    const d = frameDelta(a, b);
+    return d.mean > CFG.changeMean || d.ink > CFG.changeInk;
+  }
+
+  async function planTimes(onProgress, token){
+    const dur = duration;
+    const W = CFG.anW;
+    const H = clamp(Math.round(W * vh / vw), 90, 320);
+    const step = Math.max(0.2, dur / CFG.sampleTarget);
+    const times = [];
+    const first = Math.min(step * 0.5, Math.max(0, dur - 0.05));
+    for (let k = 0; ; k++) {
+      const t = first + k * step;
+      if (t > dur - 0.04) break;
+      times.push(t);
+    }
+    if (!times.length) times.push(clamp(dur * 0.5, 0, Math.max(0, dur - 0.02)));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('This browser does not support frame analysis');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const sigs = [];
+    for (let i = 0; i < times.length; i++) {
+      if (token !== undefined && token !== runToken) throw cancelError();
+      await seekExact(times[i]);
+      if (token !== undefined && token !== runToken) throw cancelError();
+      if (els.video.readyState < 2) throw new Error('Failed to read video frame. Please try again.');
+      ctx.drawImage(els.video, 0, 0, W, H);
+      let px = null;
+      try { px = ctx.getImageData(0, 0, W, H).data; }
+      catch (e) { throw new Error('Cannot read frame pixels: video source is restricted'); }
+      sigs.push(Object.assign({ t: times[i] }, buildFrameSig(px, W, H)));
+      if (typeof onProgress === 'function') onProgress({ phase: 'analyze', done: i + 1, total: times.length });
+      if (i % 5 === 4) await sleep(0);
+    }
+
+    // Anchor segmentation: start a new segment when clearly different from the first frame of the current segment
+    const n = sigs.length;
+    const runs = [];
+    let start = 0;
+    for (let i = 1; i < n; i++) {
+      if (framesDiffer(sigs[i], sigs[start])) {
+        runs.push({ a: start, b: i - 1 });
+        start = i;
+      }
+    }
+    runs.push({ a: start, b: n - 1 });
+
+    // Segments that are too short (transitions / fades) are not stable frames
+    const minCount = step <= 0.25 ? 4 : (step <= 0.6 ? 3 : 2);
+    const spanOf = (r) => (r.b - r.a + 1) * step;
+    let pool = runs.filter((r) => (r.b - r.a + 1) >= minCount);
+    if (!pool.length) pool = runs.slice();
+
+    const pickRep = (r) => {
+      let best = r.a, bestSharp = -1;
+      const center = (r.a + r.b) / 2;
+      for (let i = r.a; i <= r.b; i++) {
+        const s = sigs[i].sharp;
+        if (s > bestSharp + 1e-6) { bestSharp = s; best = i; }
+        else if (Math.abs(s - bestSharp) <= 1e-6 && Math.abs(i - center) < Math.abs(best - center)) best = i;
+      }
+      return best;
+    };
+
+    // Deduplicate representative frames
+    let picks = [];
+    for (const r of pool) {
+      const idx = pickRep(r);
+      const sig = sigs[idx];
+      const dup = picks.some((p) => !framesDiffer(sig, sigs[p.idx]));
+      if (!dup) picks.push({ idx, span: spanOf(r) });
+    }
+
+    if (picks.length > CFG.autoMaxFrames) {
+      const bySpan = picks.slice().sort((x, y) => y.span - x.span || x.idx - y.idx);
+      const allSame = Math.abs(bySpan[0].span - bySpan[bySpan.length - 1].span) < 1e-9;
+      if (allSame) {
+        const even = [];
+        for (let k = 0; k < CFG.autoMaxFrames; k++) {
+          even.push(picks[Math.round(k * (picks.length - 1) / (CFG.autoMaxFrames - 1))]);
+        }
+        picks = even;
+      } else {
+        picks = bySpan.slice(0, CFG.autoMaxFrames);
+      }
+    }
+    picks.sort((x, y) => x.idx - y.idx);
+
+    return picks.map((p) => clamp(sigs[p.idx].t, 0, Math.max(0, dur - 0.03)));
+  }
+
+  /* ============================================================
+     Paper normalization: smoothly lift near-paper light tones to pure white (dark ink stays untouched),
+     so stitched segments show no background mismatch on the same white page and print cleaner
+     ============================================================ */
+  function estimatePaper(canvas, crop){
+    const W = canvas.width, H = canvas.height;
+    const hasCrop = crop && crop.w > 0 && crop.h > 0;
+    const sx = hasCrop ? crop.x : 0, sy = hasCrop ? crop.y : 0;
+    const sw = hasCrop ? crop.w : W, sh = hasCrop ? crop.h : H;
+    if (sw < 8 || sh < 8) return null;
+    const aw = 160, ah = Math.max(1, Math.round(sh * aw / sw));
+    const c = document.createElement('canvas');
+    c.width = aw; c.height = ah;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'medium';
+    g.drawImage(canvas, sx, sy, sw, sh, 0, 0, aw, ah);
+    let data;
+    try { data = g.getImageData(0, 0, aw, ah).data; } catch (e) { return null; }
+    const rs = [], gs = [], bs = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], gg = data[i + 1], b = data[i + 2];
+      if (((r * 77 + gg * 150 + b * 29) >> 8) >= 190) { rs.push(r); gs.push(gg); bs.push(b); }
+    }
+    if (rs.length < aw * ah * 0.55) return null;          // Dark theme / busy image: keep as-is
+    const med = (arr) => { arr.sort((a, b) => a - b); return arr[arr.length >> 1]; };
+    const bg = [med(rs), med(gs), med(bs)];
+    const lum = (bg[0] * 77 + bg[1] * 150 + bg[2] * 29) >> 8;
+    if (lum < 185) return null;
+    const gain = bg.map((v) => clamp(255 / Math.max(1, v), 1, 1.34));
+    if (Math.max(gain[0], gain[1], gain[2]) < 1.012) return null;   // Paper is already near white
+    return { bg, gain };
+  }
+
+  function normalizePaper(canvas, crop, paper){
+    const hasCrop = crop && crop.w > 0 && crop.h > 0;
+    const x = hasCrop ? crop.x : 0, y = hasCrop ? crop.y : 0;
+    const w = hasCrop ? crop.w : canvas.width, h = hasCrop ? crop.h : canvas.height;
+    if (w < 2 || h < 2) return false;
+    const ctx = canvas.getContext('2d');
+    let img;
+    try { img = ctx.getImageData(x, y, w, h); } catch (e) { return false; }
+    const luts = paper.gain.map((gain, ch) => {
+      const lut = new Uint8Array(256);
+      const bgv = paper.bg[ch];
+      const start = clamp(bgv - 26, 150, 236);             // Pixels below start (ink) stay untouched
+      const span = Math.max(1, bgv - start);
+      for (let v = 0; v < 256; v++) {
+        if (v <= start) { lut[v] = v; continue; }
+        const target = Math.min(255, v * gain);
+        const t = Math.min(1, (v - start) / span);
+        lut[v] = Math.round(v + (target - v) * t);
+      }
+      return lut;
+    });
+    const d = img.data, lr = luts[0], lg = luts[1], lb = luts[2];
+    for (let i = 0; i < d.length; i += 4) { d[i] = lr[d[i]]; d[i + 1] = lg[d[i + 1]]; d[i + 2] = lb[d[i + 2]]; }
+    ctx.putImageData(img, x, y);
+    return true;
+  }
+
+  async function captureFrame(t){
+    await seekExact(t);
+    const v = els.video;
+    if (v.readyState < 2) throw new Error('Video frame is not ready yet');
+    const w = vw, h = vh;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(v, 0, 0, w, h);
+    let crop = null;
+    try { crop = detectContentCrop(canvas); } catch (e) { crop = null; }
+    let paper = null;
+    try {
+      paper = estimatePaper(canvas, crop);
+      if (paper && !normalizePaper(canvas, crop, paper)) paper = null;
+    } catch (e) { paper = null; }
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.93));
+    if (!blob) throw new Error('Failed to encode frame. Please try again.');
+    const url = URL.createObjectURL(blob);
+    tempFrameUrls.push(url);
+    return { url, blob, w, h, time: clamp(v.currentTime || t, 0, duration || t), crop, paper };
+  }
+
+  /* ============================================================
+     Overlap removal: align scroll offset between adjacent frames -> drop duplicate frames at the same position ->
+     cut at blank score rows and stitch into continuous segments (left bar numbers do not repeat and increase in order)
+     ============================================================ */
+  function loadImg(url){
+    if (!imageCache.has(url)) {
+      imageCache.set(url, new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Failed to load frame image. Please try again.'));
+        img.src = url;
+      }));
+    }
+    return imageCache.get(url);
+  }
+
+  async function buildSeamSig(frame){
+    const img = await loadImg(frame.url);
+    const W = CFG.seamW;
+    const H = Math.max(1, Math.round((img.naturalHeight || frame.h) * W / (img.naturalWidth || frame.w)));
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) throw new Error('Cannot create analysis canvas');
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, W, H);
+    const px = g.getImageData(0, 0, W, H).data;
+    const gray = new Float32Array(W * H);
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = px[j] * 0.299 + px[j + 1] * 0.587 + px[j + 2] * 0.114;
+    const m = Math.max(2, Math.round(W * 0.05));
+    const rowInk = new Uint16Array(H);
+    for (let y = 0; y < H; y++) {
+      const base = y * W;
+      let cnt = 0;
+      for (let x = m; x < W - m; x++) if (gray[base + x] < 170) cnt++;
+      rowInk[y] = cnt;
+    }
+    return { W, H, gray, rowInk };
+  }
+
+  /** Upward scroll offset of the next frame relative to the previous one (normalized cross-correlation; 0 = same position) */
+  function findShift(sa, sb){
+    const W = sa.W, H = Math.min(sa.H, sb.H);
+    const m = Math.max(2, Math.round(W * 0.05));
+    const x0 = m, x1 = W - m, cols = x1 - x0;
+    if (cols < 16 || H < 24) return null;
+    const rA = new Float64Array(H), rA2 = new Float64Array(H);
+    const rB = new Float64Array(H), rB2 = new Float64Array(H);
+    for (let y = 0; y < H; y++) {
+      let s = 0, s2 = 0;
+      const baseA = y * sa.W, baseB = y * sb.W;
+      for (let x = x0; x < x1; x++) { const v = sa.gray[baseA + x]; s += v; s2 += v * v; }
+      rA[y] = s; rA2[y] = s2;
+      s = 0; s2 = 0;
+      for (let x = x0; x < x1; x++) { const v = sb.gray[baseB + x]; s += v; s2 += v * v; }
+      rB[y] = s; rB2[y] = s2;
+    }
+    const sufA = new Float64Array(H + 1), sufA2 = new Float64Array(H + 1);
+    for (let y = H - 1; y >= 0; y--) { sufA[y] = sufA[y + 1] + rA[y]; sufA2[y] = sufA2[y + 1] + rA2[y]; }
+    const preB = new Float64Array(H + 1), preB2 = new Float64Array(H + 1);
+    for (let y = 0; y < H; y++) { preB[y + 1] = preB[y] + rB[y]; preB2[y + 1] = preB2[y] + rB2[y]; }
+
+    const sMax = Math.min(H - 10, Math.floor(H * CFG.maxShift));
+    if (sMax < 0) return null;
+    const scores = new Float64Array(H).fill(-2);
+    let best = -2, bestS = 0;
+    for (let s = 0; s <= sMax; s++) {
+      const ov = H - s;
+      const n = ov * cols;
+      let ab = 0;
+      for (let y = 0; y < ov; y++) {
+        const baseA = (y + s) * sa.W + x0;
+        const baseB = y * sb.W + x0;
+        let sum = 0;
+        for (let x = 0; x < cols; x++) sum += sa.gray[baseA + x] * sb.gray[baseB + x];
+        ab += sum;
+      }
+      const sumA = sufA[s], sumA2 = sufA2[s];
+      const sumB = preB[ov], sumB2 = preB2[ov];
+      const cov = ab - sumA * sumB / n;
+      const va = sumA2 - sumA * sumA / n;
+      const vb = sumB2 - sumB * sumB / n;
+      const ncc = cov / Math.sqrt(Math.max(1e-9, va * vb));
+      scores[s] = ncc;
+      if (ncc > best) { best = ncc; bestS = s; }
+    }
+    let second = -2;
+    for (let s = 0; s <= sMax; s++) {
+      if (Math.abs(s - bestS) > 2 && scores[s] > second) second = scores[s];
+    }
+    return { shift: bestS, ncc: best, second, overlap: 1 - bestS / H };
+  }
+
+  /** Find a blank gap between score rows in the overlap [rMin, rMax] (local row indices of the next frame) */
+  function pickSeamGap(sa, sb, shift, rMin, rMax){
+    const H = Math.min(sa.H, sb.H);
+    const maxR = H - shift - 1;
+    const a = Math.max(0, Math.ceil(rMin));
+    const b = Math.min(maxR, Math.floor(rMax));
+    if (b < a) return null;
+    const runs = [];
+    let st = -1;
+    for (let r = a; r <= b; r++) {
+      const blank = sa.rowInk[shift + r] <= CFG.gapInk && sb.rowInk[r] <= CFG.gapInk;
+      if (blank && st < 0) st = r;
+      if (st >= 0 && (!blank || r === b)) {
+        runs.push([st, blank ? r : r - 1]);
+        st = -1;
+      }
+    }
+    if (!runs.length) return null;
+    const good = runs.filter((run) => run[1] - run[0] + 1 >= 2);
+    const pool = good.length ? good : runs;
+    const mid = (a + b) / 2;
+    let best = pool[0], bestD = Infinity;
+    for (const run of pool) {
+      const c = (run[0] + run[1]) / 2;
+      const d = Math.abs(c - mid);
+      if (d < bestD) { bestD = d; best = run; }
+    }
+    return (best[0] + best[1]) / 2;
+  }
+
+  /**
+   * Returns the selected frames in order (with frame.seam = {top,bottom} pixel crop and frame.gaps blank row bands).
+   * Logic:
+   *  1. Align each next frame with the previous one: high NCC -> scroll offset; offset ~0 -> duplicate frame at the same position (e.g. only cursor/highlight moved), drop the latter;
+   *  2. For a continuous scrolling sequence, greedily pick the furthest next frame and cut in a blank row gap of their overlap:
+   *     trim the bottom of the earlier segment and the top of the later one, so segments join seamlessly without duplicates or missing rows;
+   *  3. If alignment fails (e.g. fast page jumps), start a new segment and keep original order.
+   */
+  async function stitchFrames(frames, sigs, onProgress){
+    const n = frames.length;
+    const H = sigs[0].H;
+    const minOverlap = Math.max(3, Math.round(H * CFG.minOverlap));
+    const minPart = Math.max(6, Math.round(H * CFG.minPart));
+    const dupShift = Math.max(2, Math.round(H * CFG.dedupeShift));
+    const total = Math.max(1, (n - 1) + n);
+
+    // 1. Align + drop duplicate frames at the same position
+    const items = [{ idx: 0, off: 0 }];
+    for (let i = 1; i < frames.length; i++) {
+      const prev = items[items.length - 1];
+      const p = findShift(sigs[prev.idx], sigs[i]);
+      const reliable = p && p.ncc >= CFG.minNcc && (p.ncc - p.second) >= CFG.minMargin &&
+        // Offset ~0 but similarity not high enough: may be a different page with the same layout, not a duplicate; treat as a new segment to avoid slicing two pages in half
+        !(p.shift <= dupShift && p.ncc < 0.94);
+      if (!reliable) {
+        items.push({ idx: i, off: 0, breakBefore: true });
+      } else if (p.shift <= dupShift && p.ncc >= 0.94) {
+        // Nearly the same position as the previous frame (only highlight/cursor moved): keep the previous frame and skip this one
+      } else {
+        items.push({ idx: i, off: prev.off + p.shift });
+      }
+      if (typeof onProgress === 'function') onProgress({ phase: 'seam', done: i, total });
+      if (i % 3 === 0) await sleep(0);
+    }
+
+    // 2. Chain segments
+    const chains = [];
+    let cur = [];
+    for (const it of items) {
+      if (it.breakBefore && cur.length) { chains.push(cur); cur = []; }
+      cur.push(it);
+    }
+    if (cur.length) chains.push(cur);
+
+    // 3. Greedy selection within a chain, cut at blank gaps
+    const segments = [];
+    for (const chain of chains) {
+      const base = chain[0].off;
+      for (const it of chain) it.off -= base;
+      let ci = 0, pendingTop = 0;
+      while (ci < chain.length) {
+        const A = chain[ci];
+        let k = -1;
+        for (let j = ci + 1; j < chain.length; j++) {
+          if (chain[j].off <= A.off + H - minOverlap) k = j; else break;
+        }
+        if (k === -1) {
+          segments.push({ frame: frames[A.idx], sigIdx: A.idx, top: pendingTop, bottom: H });
+          ci++; pendingTop = 0;
+          continue;
+        }
+        let chosen = null;
+        for (let j = k; j > ci; j--) {
+          const B = chain[j];
+          const shift = B.off - A.off;
+          const aMin = Math.max(shift, pendingTop + minPart);
+          const aMax = H;
+          if (aMax - aMin < 2) continue;
+          const gap = pickSeamGap(sigs[A.idx], sigs[B.idx], shift, aMin - shift, aMax - shift);
+          if (gap == null) continue;
+          chosen = { j, cutA: shift + gap, gap };
+          break;
+        }
+        if (chosen) {
+          segments.push({ frame: frames[A.idx], sigIdx: A.idx, top: pendingTop, bottom: Math.min(H, chosen.cutA) });
+          ci = chosen.j;
+          pendingTop = Math.max(0, chosen.gap);
+        } else {
+          segments.push({ frame: frames[A.idx], sigIdx: A.idx, top: pendingTop, bottom: H });
+          ci++; pendingTop = 0;
+        }
+      }
+    }
+
+    // 3.5 Fallback dedup: a few frames may fall just below the threshold and start a new segment (full frame appended), or a chain may break inside an overlap, so
+    // causing rows already shown to be laid out again. Re-check adjacent segments with a slightly looser but still reliable alignment:
+    // if their used ranges truly overlap, re-cut at a "double blank score-row band" in the overlap (same rule as normal stitching);
+    // if no suitable blank band exists, leave unchanged and never cut through notes.
+    const minPartSig = Math.max(4, Math.round(H * CFG.minPart));
+    for (let i = 1; i < segments.length; i++) {
+      const P = segments[i - 1], C = segments[i];
+      if (!P || !C || C.top >= C.bottom) continue;
+      const p = findShift(sigs[P.sigIdx], sigs[C.sigIdx]);
+      if (!p || p.ncc < CFG.softNcc || (p.ncc - p.second) < CFG.softMargin) continue;
+      if (p.shift <= dupShift) {
+        // Same position: only drop C as a duplicate when it is almost identical and C lies entirely within P used range
+        if (p.ncc >= 0.985 && C.top >= P.top && C.bottom <= P.bottom + 1) C.top = C.bottom;
+        continue;
+      }
+      if (p.shift > H - minOverlap) continue;
+      // Map P used range into C coordinates (C row r <-> P row r + shift)
+      const lo = Math.max(C.top, P.top - p.shift);
+      const hi = Math.min(C.bottom, P.bottom - p.shift);
+      if (hi - lo < minOverlap) continue;                                        // No substantial overlap
+      if (hi >= C.bottom - minPartSig) { C.top = C.bottom; continue; }           // C is entirely covered by P
+      const gMin = Math.max(lo, P.top + minPartSig - p.shift, C.top);
+      const gap = pickSeamGap(sigs[P.sigIdx], sigs[C.sigIdx], p.shift, gMin, hi);
+      if (gap == null) continue;
+      const cutP = clamp(p.shift + gap, P.top + minPartSig, P.bottom);
+      P.bottom = cutP;
+      C.top = Math.max(C.top, cutP - p.shift);
+    }
+
+    // 4. Map back to original pixels; record blank score-row bands (used for page splitting)
+    const kept = [];
+    for (const seg of segments) {
+      const f = seg.frame, sig = sigs[seg.sigIdx];
+      const sy = f.h / sig.H;
+      const top = clamp(Math.round(seg.top * sy), 0, f.h);
+      const bottom = clamp(Math.round(seg.bottom * sy), 0, f.h);
+      if (bottom - top < Math.min(24, f.h * 0.12)) continue;
+      f.seam = { top, bottom };
+      // Trim blank margins above/below each segment (blank rows only, never notes/text) for consistent spacing and fuller pages
+      const r0 = Math.max(0, Math.floor(top / sy)), r1 = Math.min(sig.H - 1, Math.ceil(bottom / sy) - 1);
+      let firstInk = -1, lastInk = -1;
+      for (let r = r0; r <= r1; r++) {
+        if (sig.rowInk[r] > CFG.gapInk) { if (firstInk < 0) firstInk = r; lastInk = r; }
+      }
+      if (firstInk >= 0) {
+        const pad = Math.max(2, Math.round(sig.H * 0.008));
+        const trimTop = clamp(Math.round((firstInk - pad) * sy), top, bottom);
+        const trimBottom = clamp(Math.round((lastInk + 1 + pad) * sy), top, bottom);
+        if (trimBottom - trimTop >= 16) f.trim = { top: trimTop, bottom: trimBottom };
+      }
+      f.gaps = [];
+      let st = -1;
+      for (let r = 0; r <= sig.H; r++) {
+        const blank = r < sig.H && sig.rowInk[r] <= CFG.gapInk;
+        if (blank && st < 0) st = r;
+        if (!blank && st >= 0) {
+          if (r - st >= 2) f.gaps.push([st * sy, r * sy]);
+          st = -1;
+        }
+      }
+      if (!f.gaps.length) delete f.gaps;
+      kept.push(f);
+    }
+    if (typeof onProgress === 'function') onProgress({ phase: 'seam', done: total, total });
+    return kept;
+  }
+
+  /* ============================================================
+     Layout: A4 portrait, full-width content stacked downward; split at blank score rows when the page bottom is reached, filling each page
+     ============================================================ */
+  function frameRect(frame){
+    let rect = (frame.crop && frame.crop.w > 0 && frame.crop.h > 0)
+      ? { x: frame.crop.x, y: frame.crop.y, w: frame.crop.w, h: frame.crop.h }
+      : { x: 0, y: 0, w: frame.w, h: frame.h };
+    if (frame.seam) {
+      const top = Math.max(rect.y, Math.round(frame.seam.top));
+      const bottom = Math.min(rect.y + rect.h, Math.round(frame.seam.bottom));
+      if (bottom - top >= 24) rect = { x: rect.x, y: top, w: rect.w, h: bottom - top };
+    }
+    if (frame.trim) {
+      const top = Math.max(rect.y, Math.round(frame.trim.top));
+      const bottom = Math.min(rect.y + rect.h, Math.round(frame.trim.bottom));
+      if (bottom - top >= 24) rect = { x: rect.x, y: top, w: rect.w, h: bottom - top };
+    }
+    return rect;
+  }
+
+  function pickFlowSplit(frame, crop, maxPartHpx, minPartPx){
+    const gaps = frame.gaps;
+    if (!gaps || !gaps.length) return null;
+    const cropTop = crop.y, cropBot = crop.y + crop.h;
+    let best = null;
+    for (const g of gaps) {
+      const a = Math.max(g[0], cropTop), b = Math.min(g[1], cropBot);
+      if (b - a < 0.5) continue;
+      const cut = Math.floor(Math.min(b, cropTop + maxPartHpx) + 1e-6);
+      if (cut < a + 0.5 || cut > b + 0.5) continue;
+      const top = cut - cropTop, bot = cropBot - cut;
+      if (top < minPartPx || bot < minPartPx) continue;
+      if (best === null || cut > best) best = cut;
+    }
+    return best;
+  }
+
+  function flowPages(frames){
+    const contentW = CFG.pageW - CFG.margin * 2;
+    const contentH = CFG.pageH - CFG.margin * 2 - CFG.footerReserve;
+    const gap = CFG.gap;
+    const pageBottom = CFG.margin + contentH;
+    const minPartMM = Math.min(16, contentH * 0.12);
+    const pages = [];
+    let cur = [];
+    let y = CFG.margin;
+    const flush = () => { if (cur.length) { pages.push(cur); cur = []; } y = CFG.margin; };
+
+    for (const frame of frames) {
+      const rect = frameRect(frame);
+      let crop = { x: rect.x, y: rect.y, w: Math.max(1, rect.w), h: Math.max(1, rect.h) };
+      for (let guard = 0; guard < 24; guard++) {
+        const ar = crop.w / crop.h;
+        let w = contentW, h = contentW / ar;
+        if (h > contentH + 1e-6) { h = contentH; w = contentH * ar; }
+        const avail = pageBottom - y;
+        if (h <= avail + 0.01) {
+          cur.push({ frame, crop, x: CFG.margin + (contentW - w) / 2, y, w, h });
+          y += h + gap;
+          break;
+        }
+        if (cur.length && avail > 1) {
+          const maxPartHpx = (avail / contentW) * crop.w;
+          const minPartPx = (minPartMM / contentW) * crop.w;
+          const cut = pickFlowSplit(frame, crop, maxPartHpx, minPartPx);
+          if (cut !== null) {
+            const topHpx = cut - crop.y;
+            const topH = contentW * topHpx / crop.w;
+            cur.push({ frame, crop: { x: crop.x, y: crop.y, w: crop.w, h: topHpx }, x: CFG.margin, y, w: contentW, h: topH });
+            crop = { x: crop.x, y: cut, w: crop.w, h: crop.y + crop.h - cut };
+            pages.push(cur); cur = []; y = CFG.margin;
+            continue;
+          }
+        }
+        if (cur.length) { flush(); continue; }
+        cur.push({ frame, crop, x: CFG.margin + (contentW - w) / 2, y, w, h });
+        y += h + gap;
+        break;
+      }
+    }
+    if (cur.length) pages.push(cur);
+    return { contentW, contentH, gap, pages };
+  }
+
+  /* ============================================================
+     PDF generation (A4, full-page JPEG, hand-written PDF 1.4, no third-party libraries)
+     ============================================================ */
+  function pdfUtf16Hex(text){
+    let out = 'FEFF';
+    for (const ch of String(text == null ? '' : text).slice(0, 120)) {
+      const cp = ch.codePointAt(0);
+      if (cp <= 0xFFFF) out += cp.toString(16).toUpperCase().padStart(4, '0');
+      else {
+        const v = cp - 0x10000;
+        out += (0xD800 + (v >> 10)).toString(16).toUpperCase().padStart(4, '0');
+        out += (0xDC00 + (v & 0x3FF)).toString(16).toUpperCase().padStart(4, '0');
+      }
+    }
+    return '<' + out + '>';
+  }
+
+  function pdfDate(d){
+    const p = (n) => String(n).padStart(2, '0');
+    return 'D:' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  function buildPdf(pages, pageWpt, pageHpt, meta){
+    const enc = new TextEncoder();
+    const chunks = [];
+    let offset = 0;
+    const offsets = [0];
+    const pushBytes = (u8) => { chunks.push(u8); offset += u8.length; };
+    const pushStr = (s) => { pushBytes(enc.encode(s)); };
+
+    pushBytes(new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,0x25,0xE2,0xE3,0xCF,0xD3,0x0A]));
+    const n = pages.length;
+    const infoNum = 2 + n * 3 + 1;
+    const totalObjs = infoNum;
+    const beginObj = (num) => { offsets[num] = offset; pushStr(num + ' 0 obj\n'); };
+    const endObj = () => { pushStr('endobj\n'); };
+
+    beginObj(1);
+    pushStr('<< /Type /Catalog /Pages 2 0 R >>\n');
+    endObj();
+
+    const kids = [];
+    for (let i = 0; i < n; i++) kids.push((3 + i * 3) + ' 0 R');
+    beginObj(2);
+    pushStr('<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>\n');
+    endObj();
+
+    const W = pageWpt.toFixed(2);
+    const H = pageHpt.toFixed(2);
+    for (let i = 0; i < n; i++) {
+      const pageNum = 3 + i * 3, imgNum = pageNum + 1, contentNum = pageNum + 2;
+      const pg = pages[i];
+      beginObj(pageNum);
+      pushStr('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + ']' +
+              ' /Resources << /XObject << /Im0 ' + imgNum + ' 0 R >> >>' +
+              ' /Contents ' + contentNum + ' 0 R >>\n');
+      endObj();
+      beginObj(imgNum);
+      pushStr('<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h +
+              ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.bytes.length + ' >>\nstream\n');
+      pushBytes(pg.bytes);
+      pushStr('\nendstream\n');
+      endObj();
+      const content = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q\n';
+      const contentBytes = enc.encode(content);
+      beginObj(contentNum);
+      pushStr('<< /Length ' + contentBytes.length + ' >>\nstream\n');
+      pushBytes(contentBytes);
+      pushStr('endstream\n');
+      endObj();
+    }
+
+    // Document info (title / creator / creation date)
+    beginObj(infoNum);
+    pushStr('<< /Title ' + pdfUtf16Hex((meta && meta.title) || 'Drum Tab') +
+            ' /Creator ' + pdfUtf16Hex('Drum Sheet Organizer') +
+            ' /Producer ' + pdfUtf16Hex('DrumSheet PDF') +
+            ' /CreationDate (' + pdfDate(new Date()) + ') >>\n');
+    endObj();
+
+    const xrefOffset = offset;
+    let xref = 'xref\n0 ' + (totalObjs + 1) + '\n';
+    xref += '0000000000 65535 f \n';
+    for (let i = 1; i <= totalObjs; i++) xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    pushStr(xref);
+    pushStr('trailer\n<< /Size ' + (totalObjs + 1) + ' /Root 1 0 R /Info ' + infoNum + ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n');
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  function buildPdfFileName(name){
+    let base = String(name || 'Drum Tab')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+    if (!base) base = 'Drum Tab';
+    if (/Drum[ _-]?Tab$/i.test(base)) return base + '.pdf';
+    return base + '-DrumTab.pdf';
+  }
+
+  function downloadBlob(blob, filename){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  async function buildPdfFile(keptFrames, flow, name, onProgress){
+    const pageCount = flow.pages.length;
+    const scale = CFG.dpi / 25.4;
+    const pageWpx = Math.round(CFG.pageW * scale);
+    const pageHpx = Math.round(CFG.pageH * scale);
+    const pages = [];
+
+    for (let p = 0; p < pageCount; p++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = pageWpx; canvas.height = pageHpx;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pageWpx, pageHpx);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      for (const it of flow.pages[p]) {
+        const frame = it.frame;
+        const img = await loadImg(frame.url);
+        const crop = it.crop;
+        const cw = Math.max(1, Math.min(frame.w, crop.w));
+        const ch = Math.max(1, Math.min(frame.h, crop.h));
+        const cx = clamp(crop.x, 0, Math.max(0, frame.w - cw));
+        const cy = clamp(crop.y, 0, Math.max(0, frame.h - ch));
+        ctx.drawImage(img, cx, cy, cw, ch,
+          Math.round(it.x * scale), Math.round(it.y * scale),
+          Math.round(it.w * scale), Math.round(it.h * scale));
+      }
+
+      // Footer: song title on the left (truncated if too long, never crowding the page number), page number centered
+      const footY = (CFG.pageH - CFG.margin * 0.5) * scale;
+      const titleTxt = String(name || '').replace(/\.[^.]+$/, '').replace(/\s+/g, ' ').trim();
+      if (titleTxt) {
+        const titlePx = CFG.footerTitlePt * CFG.dpi / 72;
+        ctx.font = '500 ' + titlePx.toFixed(1) + 'px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", Arial, sans-serif';
+        ctx.fillStyle = '#9a9081';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const maxW = Math.max(60, (CFG.pageW / 2 - CFG.margin - 7)) * scale;
+        let txt = titleTxt;
+        if (ctx.measureText(txt).width > maxW) {
+          while (txt.length > 1 && ctx.measureText(txt + '…').width > maxW) txt = txt.slice(0, -1);
+          txt = txt.replace(/[\s·—\-_（(【\[]+$/, '') + '…';
+        }
+        ctx.fillText(txt, CFG.margin * scale, footY);
+      }
+      const fontPx = CFG.footerFontPt * CFG.dpi / 72;
+      ctx.font = '600 ' + fontPx.toFixed(1) + 'px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", Arial, sans-serif';
+      ctx.fillStyle = '#8f8576';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((p + 1) + ' / ' + pageCount, pageWpx / 2, footY);
+
+      const jpegBlob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.94));
+      if (!jpegBlob) throw new Error('Failed to encode page');
+      pages.push({ bytes: new Uint8Array(await jpegBlob.arrayBuffer()), w: pageWpx, h: pageHpx });
+      if (typeof onProgress === 'function') onProgress({ phase: 'pdf', done: p + 1, total: pageCount });
+      await sleep(0);
+    }
+
+    const blob = buildPdf(pages, CFG.pageW * CFG.ptPerMm, CFG.pageH * CFG.ptPerMm,
+      { title: String(name || 'Drum Tab').replace(/\.[^.]+$/, '') });
+    return { blob, filename: buildPdfFileName(name), pageCount };
+  }
+
+  /* ============================================================
+     Main flow: source -> download/load -> auto frame capture -> overlap removal -> layout -> PDF -> download
+     ============================================================ */
+  function progressTone(job){
+    const pct = typeof job.percent === 'number' ? Math.round(job.percent) : null;
+    let title = 'Downloading video...';
+    if (job.state === 'processing') title = 'Packaging MP4...';
+    else if (pct != null) title = 'Downloading video ' + pct + '%';
+    else if (job.stage === 'Resolving video info') title = 'Resolving video info...';
+    const bits = [];
+    if (job.downloaded) bits.push(fmtBytes(job.downloaded) + (job.total ? ' / ' + fmtBytes(job.total) : ''));
+    if (job.speed) bits.push(fmtBytes(job.speed) + '/s');
+    if (job.eta && isFinite(job.eta) && job.eta > 0) bits.push('about ' + Math.round(job.eta) + ' s left');
+    if (job.message) bits.push(String(job.message));
+    const p = typeof job.percent === 'number' ? 2 + clamp(job.percent, 0, 100) * 0.22 : 3;
+    setStatus('busy', title, esc(bits.join(' · ') || 'The first run downloads and converts the video. Please wait.'), p);
+  }
+
+  async function generate(){
+    if (busy) return;
+    const link = els.linkInput.value.trim();
+    if (!fileChoice && !link) {
+      setStatus('error', 'No video source', 'Paste a Bilibili video link, or click "Choose local video" to upload an MP4 / WebM file, then click "Generate PDF".');
+      els.linkInput.focus();
+      return;
+    }
+
+    busy = true;
+    resetResultUI();
+    imageCache = new Map();
+    tempFrameUrls.forEach((u) => URL.revokeObjectURL(u));
+    tempFrameUrls = [];
+    const token = ++runToken;
+    runStart = Date.now();
+    activeJobId = null;
+    startElapsedTick();
+    syncUI();
+
+    const checkRun = () => { if (token !== runToken) throw cancelError(); };
+
+    // Submit the Bilibili link and poll download/merge progress; force = ignore local cache and re-download
+    const fetchFromLink = async (force) => {
+      setStatus('busy', force ? 'Re-downloading video...' : 'Resolving Bilibili link...',
+        force ? 'Cached video cannot be played; downloading again from Bilibili...' : 'Sending link to the local conversion service...', force ? 3 : 2);
+      const data = await api('/api/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: link, quality: '1080p', force: !!force })
+      });
+      checkRun();
+      activeJobId = data.job_id;
+      const result = await pollJob(data.job_id, (job) => { if (token === runToken) progressTone(job); }, token);
+      checkRun();
+      activeJobId = null;
+      return result;
+    };
+
+    try {
+      let src, label, isObject = false, fromLink = false;
+      if (fileChoice) {
+        src = URL.createObjectURL(fileChoice);
+        isObject = true;
+        label = fileChoice.name;
+        setStatus('busy', 'Reading local video...', esc(fileChoice.name), 4);
+      } else {
+        fromLink = true;
+        const result = await fetchFromLink(false);
+        src = API + result.url;
+        label = result.title || result.name;
+        setStatus('busy', 'Video ready, loading...', esc(label), 26);
+      }
+
+      checkRun();
+      try {
+        await loadVideo(src, isObject, fileChoice);
+      } catch (firstErr) {
+        if (token !== runToken) throw cancelError();
+        if (!fromLink) throw firstErr;
+        // Cached video may be corrupted (interrupted download): force one re-download before loading
+        const fresh = await fetchFromLink(true);
+        checkRun();
+        src = API + fresh.url;
+        label = fresh.title || fresh.name;
+        await loadVideo(src, false, null);
+      }
+      checkRun();
+      setStatus('busy', 'Analyzing frame changes...', 'Detecting stable scrolling / page-turn frames in a ' + fmtClock(duration, 0) + ' video', 29);
+
+      // 1) Sample analysis -> candidate keyframe timestamps
+      const times = await planTimes((info) => {
+        checkRun();
+        const f = info.done / Math.max(1, info.total);
+        setStatus('busy', 'Analyzing frame changes ' + info.done + ' / ' + info.total, 'Detecting stable frames and removing duplicates automatically, no manual screenshots', 29 + f * 26);
+      }, token);
+      if (!times.length) throw new Error('No usable frames were detected');
+
+      // 2) Capture candidate frames (native resolution)
+      const frames = [];
+      for (let i = 0; i < times.length; i++) {
+        checkRun();
+        const f = i / times.length;
+        setStatus('busy', 'Capturing frame ' + (i + 1) + ' / ' + times.length, 'Keeping native resolution, trimming only outer black bars', 55 + f * 13);
+        frames.push(await captureFrame(times[i]));
+        await sleep(0);
+      }
+      checkRun();
+      setStatus('busy', 'Capturing frame ' + times.length + ' / ' + times.length, 'Keeping native resolution, trimming only outer black bars', 68);
+
+      // 3) Align scrolling, remove duplicate frames and overlapping rows
+      setStatus('busy', 'Removing duplicate frames and overlapping rows...', 'Aligning scroll positions of ' + frames.length + ' frames', 69);
+      const sigs = [];
+      for (let i = 0; i < frames.length; i++) {
+        checkRun();
+        sigs.push(await buildSeamSig(frames[i]));
+        await sleep(0);
+      }
+      const kept = await stitchFrames(frames, sigs, (info) => {
+        checkRun();
+        const f = info.done / Math.max(1, info.total);
+        setStatus('busy', 'Removing duplicate frames and overlapping rows...', 'Aligning frames ' + Math.min(info.done + 1, frames.length) + ' / ' + frames.length + ' · cutting at blank score rows', 72 + f * 8);
+      });
+      if (!kept.length) throw new Error('No usable score frames were detected');
+
+      // 4) Stitch continuously page by page, filling each page
+      checkRun();
+      setStatus('busy', 'Laying out pages...', 'Stitching in order, filling each page', 81);
+      await afterPaint();
+      const flow = flowPages(kept);
+
+      // 5) Build PDF
+      const exported = await buildPdfFile(kept, flow, label, (info) => {
+        checkRun();
+        const f = info.done / Math.max(1, info.total);
+        setStatus('busy', 'Building PDF page ' + info.done + ' / ' + info.total, exportedPagesLabel(flow) + ' page(s) total', 82 + f * 17);
+      });
+
+      checkRun();
+      lastPdf = exported;
+      downloadBlob(exported.blob, exported.filename);   // Trigger one automatic download
+      els.downloadBtn.hidden = false;
+      els.downloadBtnText.textContent = 'Download PDF';
+      els.runBtnText.textContent = 'Regenerate PDF';
+      const sizeTxt = fmtBytes(exported.blob.size);
+      setStatus('success', 'PDF ready',
+        '<b>' + exported.pageCount + ' page(s)</b> · ' + kept.length + ' continuous segment(s) · ' + esc(exported.filename) + ' · ' + esc(sizeTxt) +
+        '<br>Download started automatically. If your browser blocked it, click "Download PDF" below.');
+    } catch (err) {
+      if (token !== runToken || (err && err.cancelled)) return;   // User cancelled: cancelRun handles the UI
+      const msg = (err && err.message ? err.message : String(err || 'Unknown error')).trim();
+      const tail = /please|try|again|later|cookie/i.test(msg) ? '' : '. Check the video source and try again.';
+      setStatus('error', 'Generation failed', esc(msg) + tail);
+      els.runBtnText.textContent = 'Retry PDF generation';
+    } finally {
+      if (token === runToken) {
+        activeJobId = null;
+        stopElapsedTick();
+        if (objectVideoUrl) { URL.revokeObjectURL(objectVideoUrl); objectVideoUrl = null; }
+        busy = false;
+        syncUI();
+      }
+    }
+  }
+
+  function cancelRun(){
+    if (!busy) return;
+    const jid = activeJobId;
+    runToken++;                 // Invalidate the running task; callbacks from the old task exit silently
+    activeJobId = null;
+    stopElapsedTick();
+    if (jid) {
+      api('/api/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_id: jid })
+      }).catch(() => {});
+    }
+    busy = false;
+    runStart = 0;
+    syncUI();
+    resetResultUI();
+    setStatus('hint', 'Generation cancelled', 'The task has stopped. Change the link or video and generate again.');
+  }
+
+  function exportedPagesLabel(flow){
+    return flow.pages.length;
+  }
+
+  els.runBtn.addEventListener('click', generate);
+  els.cancelBtn.addEventListener('click', cancelRun);
+
+  els.downloadBtn.addEventListener('click', () => {
+    if (!lastPdf) return;
+    downloadBlob(lastPdf.blob, lastPdf.filename);
+  });
+
+  showFileChip();
+  syncUI();
+})();
+</script>
+</body>
+</html>
