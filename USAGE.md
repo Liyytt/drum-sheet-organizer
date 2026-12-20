@@ -2,7 +2,7 @@
 
 ## Option 1: Standalone executable (no Python needed)
 
-1. Double-click `DrumSheetOrganizer.exe`.
+1. Download [`DrumSheetOrganizer.exe`](https://github.com/Liyytt/drum-sheet-organizer/releases/download/v1.0.0/DrumSheetOrganizer.exe) and double-click it.
 2. A console window opens and your browser opens `http://127.0.0.1:18765/`.
 3. Paste a Bilibili link or click **Choose local video**.
 4. Click **Generate PDF** and wait for the download.
